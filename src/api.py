@@ -307,20 +307,27 @@ def create_app(db_manager, camera_manager, lidar_manager, mapper=None):
                 
                 if pattern_type == 'chessboard':
                     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                    ret, corners = cv2.findChessboardCorners(gray, (9, 6), None)
+                    
+                    # Flags para melhorar detecção
+                    flags = cv2.CALIB_CB_ADAPTIVE_THRESH + cv2.CALIB_CB_NORMALIZE_IMAGE + cv2.CALIB_CB_FAST_CHECK
+                    ret, corners = cv2.findChessboardCorners(gray, (9, 6), flags)
                     
                     if ret:
-                        cv2.drawChessboardCorners(frame, (9, 6), corners, ret)
-                        quality = min(100, int((len(corners) / 54) * 100))
+                        # Refina os cantos para maior precisão
+                        criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
+                        corners_refined = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
+                        
+                        cv2.drawChessboardCorners(frame, (9, 6), corners_refined, ret)
+                        quality = min(100, int((len(corners_refined) / 54) * 100))
                         current_frame_status['pattern_detected'] = True
                         current_frame_status['quality'] = quality
                         
-                        cv2.putText(frame, f"Padrão detectado! Qualidade: {quality}%", 
+                        cv2.putText(frame, f"Padrao detectado! Qualidade: {quality}%", 
                                     (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
                     else:
                         current_frame_status['pattern_detected'] = False
                         current_frame_status['quality'] = 0
-                        cv2.putText(frame, "Aguardando padrão xadrez...", 
+                        cv2.putText(frame, "Aguardando padrao xadrez (9x6)...", 
                                     (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
                 
                 elif pattern_type == 'aruco':
@@ -381,15 +388,22 @@ def create_app(db_manager, camera_manager, lidar_manager, mapper=None):
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             
             if pattern_type == 'chessboard':
-                ret, corners = cv2.findChessboardCorners(gray, (9, 6), None)
-                if not ret:
-                    return jsonify({"success": False, "error": "Padrão xadrez não detectado"}), 400
+                # Flags para melhorar detecção
+                flags = cv2.CALIB_CB_ADAPTIVE_THRESH + cv2.CALIB_CB_NORMALIZE_IMAGE + cv2.CALIB_CB_FAST_CHECK
+                ret, corners = cv2.findChessboardCorners(gray, (9, 6), flags)
                 
-                quality = min(100, int((len(corners) / 54) * 100))
+                if not ret:
+                    return jsonify({"success": False, "error": "Padrão xadrez não detectado. Tente melhorar a iluminação ou aproximar o padrão."}), 400
+                
+                # Refina os cantos
+                criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
+                corners_refined = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
+                
+                quality = min(100, int((len(corners_refined) / 54) * 100))
                 calibration_images.append({
                     'frame': frame.copy(),
                     'gray': gray.copy(),
-                    'corners': corners,
+                    'corners': corners_refined,
                     'pattern_type': 'chessboard',
                     'quality': quality
                 })
