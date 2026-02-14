@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configuração GPS ESP8266 - Suple 360</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="/static/js/vue.global.js"></script>
+</head>
+<body>
+    <div id="app">
+        <div class="container">
+            <h1>📡 Configuração GPS ESP8266</h1>
+            <p class="subtitle">Configure a conexão com o módulo GPS externo</p>
+
+            {% raw %}
+            <div style="margin-top: 30px;">
+                <a href="/" style="display: inline-block; padding: 10px 20px; background: #667eea; color: white; text-decoration: none; border-radius: 5px; margin-bottom: 20px;">
+                    ← Voltar
+                </a>
+
+                <div class="info-card" style="margin-bottom: 30px;">
+                    <h3>Status da Conexão</h3>
+                    <div class="value" :style="{ color: gpsStatus.connected ? '#4CAF50' : '#f44336' }">
+                        {{ gpsStatus.connected ? '✅ Conectado' : '❌ Desconectado' }}
+                    </div>
+                    <div v-if="gpsStatus.last_update" style="font-size: 14px; color: #999; margin-top: 10px;">
+                        Última atualização: {{ gpsStatus.last_update }}
+                    </div>
+                    <div v-if="gpsStatus.lat && gpsStatus.lng" style="margin-top: 15px;">
+                        <p style="color: #667eea;"><strong>Última Posição:</strong></p>
+                        <p>📍 Latitude: {{ gpsStatus.lat }}°</p>
+                        <p>📍 Longitude: {{ gpsStatus.lng }}°</p>
+                        <a :href="'https://www.google.com/maps?q=' + gpsStatus.lat + ',' + gpsStatus.lng" 
+                           target="_blank" 
+                           style="color: #667eea; text-decoration: underline;">
+                            Ver no Google Maps
+                        </a>
+                    </div>
+                </div>
+
+                <div class="form-card">
+                    <h3>Configurar IP do ESP8266</h3>
+                    <div class="form-group">
+                        <label>Endereço IP:</label>
+                        <input 
+                            type="text" 
+                            v-model="ipConfig.ip" 
+                            placeholder="192.168.4.1"
+                            class="form-input"
+                            @keyup.enter="saveConfig"
+                        >
+                        <small style="color: #999;">IP padrão do ESP8266: 192.168.4.1</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Porta:</label>
+                        <input 
+                            type="number" 
+                            v-model.number="ipConfig.port" 
+                            placeholder="80"
+                            class="form-input"
+                            @keyup.enter="saveConfig"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label>Endpoint:</label>
+                        <input 
+                            type="text" 
+                            v-model="ipConfig.endpoint" 
+                            placeholder="/gettelemetria"
+                            class="form-input"
+                            @keyup.enter="saveConfig"
+                        >
+                    </div>
+
+                    <div class="form-actions">
+                        <button @click="testConnection" class="btn-secondary" :disabled="testing">
+                            {{ testing ? '⏳ Testando...' : '🧪 Testar Conexão' }}
+                        </button>
+                        <button @click="saveConfig" class="btn-primary" :disabled="saving">
+                            {{ saving ? '⏳ Salvando...' : '💾 Salvar Configuração' }}
+                        </button>
+                    </div>
+
+                    <div v-if="message" :class="['message', messageType]">
+                        {{ message }}
+                    </div>
+                </div>
+
+                <div class="info-card" style="margin-top: 30px;">
+                    <h3>ℹ️ Informações</h3>
+                    <ul style="color: #999; line-height: 1.8;">
+                        <li>O Raspberry Pi precisa estar conectado na rede WiFi do ESP8266</li>
+                        <li>IP padrão do ESP8266: <code>192.168.4.1</code></li>
+                        <li>Endpoint padrão: <code>/gettelemetria</code></li>
+                        <li>O ESP8266 deve retornar um JSON com: <code>{"lat": -23.123, "lng": -46.456}</code></li>
+                        <li>As coordenadas GPS serão salvas automaticamente em cada detecção de buraco</li>
+                    </ul>
+                </div>
+            </div>
+            {% endraw %}
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    ipConfig: {
+                        ip: '192.168.4.1',
+                        port: 80,
+                        endpoint: '/gettelemetria'
+                    },
+                    gpsStatus: {
+                        connected: false,
+                        lat: null,
+                        lng: null,
+                        last_update: null
+                    },
+                    testing: false,
+                    saving: false,
+                    message: '',
+                    messageType: 'info'
+                };
+            },
+            mounted() {
+                this.loadConfig();
+                this.checkStatus();
+                setInterval(() => this.checkStatus(), 5000);
+            },
+            methods: {
+                async loadConfig() {
+                    try {
+                        const response = await fetch('/api/gps/config');
+                        if (response.ok) {
+                            const data = await response.json();
+                            if (data.ip) this.ipConfig.ip = data.ip;
+                            if (data.port) this.ipConfig.port = data.port;
+                            if (data.endpoint) this.ipConfig.endpoint = data.endpoint;
+                        }
+                    } catch (error) {
+                        console.error('Erro ao carregar configuração:', error);
+                    }
+                },
+                async checkStatus() {
+                    try {
+                        const response = await fetch('/api/gps/status');
+                        if (response.ok) {
+                            const data = await response.json();
+                            this.gpsStatus = data;
+                        }
+                    } catch (error) {
+                        console.error('Erro ao verificar status:', error);
+                    }
+                },
+                async testConnection() {
+                    this.testing = true;
+                    this.message = '';
+                    try {
+                        const response = await fetch('/api/gps/test', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(this.ipConfig)
+                        });
+                        
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            this.message = `✅ Conexão bem sucedida! Lat: ${data.lat}, Lng: ${data.lng}`;
+                            this.messageType = 'success';
+                            this.checkStatus();
+                        } else {
+                            this.message = `❌ Falha na conexão: ${data.error}`;
+                            this.messageType = 'error';
+                        }
+                    } catch (error) {
+                        this.message = `❌ Erro: ${error.message}`;
+                        this.messageType = 'error';
+                    } finally {
+                        this.testing = false;
+                    }
+                },
+                async saveConfig() {
+                    this.saving = true;
+                    this.message = '';
+                    try {
+                        const response = await fetch('/api/gps/config', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(this.ipConfig)
+                        });
+                        
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            this.message = '✅ Configuração salva com sucesso!';
+                            this.messageType = 'success';
+                            this.checkStatus();
+                        } else {
+                            this.message = `❌ Erro ao salvar: ${data.error}`;
+                            this.messageType = 'error';
+                        }
+                    } catch (error) {
+                        this.message = `❌ Erro: ${error.message}`;
+                        this.messageType = 'error';
+                    } finally {
+                        this.saving = false;
+                    }
+                }
+            }
+        }).mount('#app');
+    </script>
+
+    <style>
+        .form-card {
+            background: #1e1e1e;
+            padding: 30px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 12px;
+            background: #2a2a2a;
+            border: 1px solid #444;
+            border-radius: 5px;
+            color: white;
+            font-size: 16px;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 15px;
+            margin-top: 25px;
+        }
+
+        .btn-primary, .btn-secondary {
+            flex: 1;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #5568d3;
+        }
+
+        .btn-secondary {
+            background: #2a2a2a;
+            color: white;
+            border: 1px solid #667eea;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #3a3a3a;
+        }
+
+        .btn-primary:disabled, .btn-secondary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .message {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+
+        .message.success {
+            background: rgba(76, 175, 80, 0.2);
+            color: #4CAF50;
+            border: 1px solid #4CAF50;
+        }
+
+        .message.error {
+            background: rgba(244, 67, 54, 0.2);
+            color: #f44336;
+            border: 1px solid #f44336;
+        }
+
+        .message.info {
+            background: rgba(102, 126, 234, 0.2);
+            color: #667eea;
+            border: 1px solid #667eea;
+        }
+
+        code {
+            background: #2a2a2a;
+            padding: 3px 8px;
+            border-radius: 3px;
+            color: #667eea;
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</body>
+</html>

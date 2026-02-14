@@ -1,0 +1,17 @@
+[Unit]
+Description=Suple 360 Sistema de Detecção de Buracos
+After=graphical.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+User=suple
+Environment="DISPLAY=:0"
+Environment="WAYLAND_DISPLAY=wayland-0"
+WorkingDirectory=/home/suple/Desktop/suple360v2
+ExecStart=/home/suple/Desktop/suple360v2/autostart.sh
+RemainAfterExit=yes
+Restart=no
+
+[Install]
+WantedBy=graphical.target

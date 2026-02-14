@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Suple 360
+Comment=Sistema de detecção de buracos
+Exec=/home/suple/Desktop/suple360v2/autostart.sh
+Terminal=false
+Hidden=false

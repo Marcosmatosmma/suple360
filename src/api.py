@@ -5,9 +5,10 @@ import os
 import shutil
 import base64
 import numpy as np
+import json
 
 
-def create_app(db_manager, camera_manager, lidar_manager, mapper=None):
+def create_app(db_manager, camera_manager, lidar_manager, mapper=None, gps_manager=None):
     """Cria e configura aplicação Flask"""
     
     app = Flask(__name__, template_folder='templates', static_folder='static', static_url_path='/static')
@@ -637,5 +638,93 @@ def create_app(db_manager, camera_manager, lidar_manager, mapper=None):
                 
         except Exception as e:
             return jsonify({"success": False, "error": str(e)}), 500
+    
+    @app.route('/gps_config')
+    def gps_config_page():
+        """Página de configuração do GPS ESP8266"""
+        return render_template('gps_config.html')
+    
+    @app.route('/api/gps/config', methods=['GET', 'POST'])
+    def gps_config():
+        """Gerencia configuração do GPS ESP8266"""
+        config_file = '/home/suple/Desktop/suple360v2/gps_config.json'
+        
+        if request.method == 'GET':
+            try:
+                if os.path.exists(config_file):
+                    with open(config_file, 'r') as f:
+                        config = json.load(f)
+                    return jsonify(config)
+                else:
+                    return jsonify({"ip": "192.168.4.1", "port": 80, "endpoint": "/gettelemetria"})
+            except Exception as e:
+                return jsonify({"error": str(e)}), 500
+        
+        elif request.method == 'POST':
+            try:
+                data = request.json
+                ip = data.get('ip', '192.168.4.1')
+                port = data.get('port', 80)
+                endpoint = data.get('endpoint', '/gettelemetria')
+                
+                config = {"ip": ip, "port": port, "endpoint": endpoint}
+                
+                with open(config_file, 'w') as f:
+                    json.dump(config, f, indent=2)
+                
+                if gps_manager:
+                    gps_manager.ip = ip
+                    gps_manager.port = port
+                    gps_manager.base_url = f"http://{ip}:{port}"
+                    gps_manager.endpoint = endpoint
+                    gps_manager._check_connection()
+                
+                return jsonify({"success": True, "message": "Configuração salva"})
+            except Exception as e:
+                return jsonify({"success": False, "error": str(e)}), 500
+    
+    @app.route('/api/gps/status')
+    def gps_status():
+        """Retorna status do GPS ESP8266"""
+        if not gps_manager:
+            return jsonify({"connected": False, "error": "GPS não configurado"})
+        
+        last_pos = gps_manager.get_last_known_position()
+        
+        return jsonify({
+            "connected": gps_manager.is_connected,
+            "lat": last_pos.get("lat") if last_pos else None,
+            "lng": last_pos.get("lng") if last_pos else None,
+            "last_update": time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(gps_manager.last_update)) if gps_manager.last_update else None
+        })
+    
+    @app.route('/api/gps/test', methods=['POST'])
+    def gps_test():
+        """Testa conexão com GPS ESP8266"""
+        try:
+            data = request.json
+            ip = data.get('ip', '192.168.4.1')
+            port = data.get('port', 80)
+            endpoint = data.get('endpoint', '/gettelemetria')
+            
+            import requests
+            url = f"http://{ip}:{port}{endpoint}"
+            response = requests.get(url, timeout=3)
+            
+            if response.status_code == 200:
+                coords = response.json()
+                lat = coords.get('lat')
+                lng = coords.get('lng') or coords.get('lon')
+                
+                return jsonify({
+                    "success": True,
+                    "lat": lat,
+                    "lng": lng
+                })
+            else:
+                return jsonify({"success": False, "error": f"Status code: {response.status_code}"})
+                
+        except Exception as e:
+            return jsonify({"success": False, "error": str(e)})
     
     return app

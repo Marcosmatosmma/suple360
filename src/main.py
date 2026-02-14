@@ -2,6 +2,7 @@ import picamera2
 import os
 import time
 import threading
+import json
 from ultralytics import YOLO
 from database import DatabaseManager
 from lidar_manager import LidarManager
@@ -9,6 +10,7 @@ from camera import CameraManager
 from detector import Detector
 from mapper import MapBuilder
 from api import create_app
+from gps_esp8266 import ESP8266GPSManager
 
 
 def main():
@@ -21,6 +23,23 @@ def main():
         db_path = '/home/suple/Desktop/suple360v2/deteccoes/detections.db'
         db_manager = DatabaseManager(db_path=db_path)
         print("✓ Banco de dados inicializado")
+        
+        # Carrega configuração do GPS ESP8266
+        config_file = '/home/suple/Desktop/suple360v2/gps_config.json'
+        gps_ip = '192.168.4.1'
+        gps_port = 80
+        
+        if os.path.exists(config_file):
+            try:
+                with open(config_file, 'r') as f:
+                    gps_config = json.load(f)
+                    gps_ip = gps_config.get('ip', '192.168.4.1')
+                    gps_port = gps_config.get('port', 80)
+            except:
+                pass
+        
+        gps_manager = ESP8266GPSManager(ip=gps_ip, port=gps_port)
+        print("✓ GPS ESP8266 inicializado")
         
         lidar_manager = LidarManager(
             port="/dev/ttyUSB0",
@@ -53,13 +72,14 @@ def main():
             lidar_manager=lidar_manager,
             camera_manager=camera_manager,
             screenshot_dir=screenshot_dir,
-            mapper=mapper,  # Passa mapper para detector
-            cam_hfov_deg=70.0
+            mapper=mapper,
+            cam_hfov_deg=70.0,
+            gps_manager=gps_manager
         )
         detector.start()
-        print("✓ Detector iniciado (com mapeamento 2D)")
+        print("✓ Detector iniciado (com mapeamento 2D + GPS)")
         
-        app = create_app(db_manager, camera_manager, lidar_manager, mapper)
+        app = create_app(db_manager, camera_manager, lidar_manager, mapper, gps_manager)
         
         def run_flask():
             app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
@@ -72,6 +92,7 @@ def main():
         print("Sistema iniciado com sucesso!")
         print("Acesse: http://localhost:5000")
         print("Mapa 2D: http://localhost:5000/map")
+        print("Config GPS: http://localhost:5000/gps_config")
         print("="*50 + "\n")
         
         while True:

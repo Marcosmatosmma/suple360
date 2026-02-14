@@ -23,6 +23,8 @@ class DatabaseManager:
                 timestamp TEXT NOT NULL,
                 photo_path TEXT NOT NULL,
                 num_buracos INTEGER DEFAULT 0,
+                latitude REAL,
+                longitude REAL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
@@ -70,7 +72,7 @@ class DatabaseManager:
         conn.commit()
         conn.close()
     
-    def add_detection(self, photo_path, boxes, timestamp, analysis_data=None):
+    def add_detection(self, photo_path, boxes, timestamp, analysis_data=None, gps_coords=None):
         """
         Adiciona detecção e seus buracos ao banco.
         
@@ -79,15 +81,19 @@ class DatabaseManager:
             boxes: Lista de boxes detectados
             timestamp: Data/hora da detecção
             analysis_data: Lista de dicionários com análises OpenCV (opcional)
+            gps_coords: Dict com {"lat": float, "lng": float} (opcional)
         """
         with self.lock:
             try:
                 conn = sqlite3.connect(self.db_path)
                 cursor = conn.cursor()
                 
+                lat = gps_coords.get("lat") if gps_coords else None
+                lng = gps_coords.get("lng") if gps_coords else None
+                
                 cursor.execute(
-                    'INSERT INTO detections (timestamp, photo_path, num_buracos) VALUES (?, ?, ?)',
-                    (timestamp, photo_path, len(boxes))
+                    'INSERT INTO detections (timestamp, photo_path, num_buracos, latitude, longitude) VALUES (?, ?, ?, ?, ?)',
+                    (timestamp, photo_path, len(boxes), lat, lng)
                 )
                 detection_id = cursor.lastrowid
                 
@@ -158,7 +164,9 @@ class DatabaseManager:
                 
                 conn.commit()
                 conn.close()
-                print(f"✅ [DB] Detecção salva no banco: ID={detection_id}, Buracos={len(boxes)}")
+                
+                gps_info = f", GPS: {lat}, {lng}" if lat and lng else ""
+                print(f"✅ [DB] Detecção salva no banco: ID={detection_id}, Buracos={len(boxes)}{gps_info}")
             except Exception as e:
                 print(f"❌ [DB] Erro ao salvar detecção: {e}")
                 import traceback

@@ -9,7 +9,7 @@ from tracker import BuracoTracker
 class Detector:
     """Gerencia detecção YOLO com fusão de dados LIDAR, análise OpenCV e tracking"""
     
-    def __init__(self, model, db_manager, lidar_manager, camera_manager, screenshot_dir, mapper=None, cam_hfov_deg=70.0):
+    def __init__(self, model, db_manager, lidar_manager, camera_manager, screenshot_dir, mapper=None, cam_hfov_deg=70.0, gps_manager=None):
         self.model = model
         self.db_manager = db_manager
         self.lidar_manager = lidar_manager
@@ -17,6 +17,7 @@ class Detector:
         self.screenshot_dir = screenshot_dir
         self.cam_hfov_deg = cam_hfov_deg
         self.detection_counter = 0
+        self.gps_manager = gps_manager
         
         # Módulos da Fase 1
         self.opencv_analyzer = OpenCVAnalyzer()
@@ -125,12 +126,20 @@ class Detector:
                         print(f"  Severidade: {analysis['classificacao']['severidade'].upper()}")
                 print(f"{'='*60}\n")
                 
+                # Captura coordenadas GPS (se disponível)
+                gps_coords = None
+                if self.gps_manager:
+                    gps_coords = self.gps_manager.get_coordinates()
+                    if gps_coords:
+                        print(f"📍 GPS: Lat {gps_coords['lat']}, Lng {gps_coords['lng']}")
+                
                 # Salva no banco com dados completos
                 self.db_manager.add_detection(
                     photo_path=filename,
                     boxes=all_boxes,
                     timestamp=timestamp,
-                    analysis_data=analysis_data
+                    analysis_data=analysis_data,
+                    gps_coords=gps_coords
                 )
             elif buracos_atualizados:
                 # Buracos já conhecidos (apenas atualiza display)
