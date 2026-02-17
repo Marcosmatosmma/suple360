@@ -1,6 +1,11 @@
+"""
+Gerenciador do banco de dados SQLite
+"""
 import sqlite3
 import threading
 import os
+from .schema import create_tables, get_current_version, set_version, SCHEMA_VERSION
+from .migrations import migrate
 
 
 class DatabaseManager:
@@ -13,66 +18,29 @@ class DatabaseManager:
         self._init_db()
     
     def _init_db(self):
-        """Cria tabelas se não existirem"""
+        """Cria tabelas e aplica migrations se necessário"""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS detections (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                photo_path TEXT NOT NULL,
-                num_buracos INTEGER DEFAULT 0,
-                latitude REAL,
-                longitude REAL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
+        # Cria tabelas base
+        create_tables(cursor)
         
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS buracos (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                detection_id INTEGER NOT NULL,
-                track_id INTEGER,
-                bbox_x1 INTEGER,
-                bbox_y1 INTEGER,
-                bbox_x2 INTEGER,
-                bbox_y2 INTEGER,
-                confianca REAL,
-                distancia_m REAL,
-                largura_m REAL,
-                altura_m REAL,
-                area_m2 REAL,
-                perimetro_m REAL,
-                aspect_ratio REAL,
-                circularidade REAL,
-                convexidade REAL,
-                orientacao_deg REAL,
-                intensidade_media REAL,
-                desvio_padrao REAL,
-                contraste REAL,
-                gradiente_medio REAL,
-                intensidade_sombra REAL,
-                variacao_intensidade REAL,
-                profundidade_score REAL,
-                profundidade_cm REAL,
-                classificacao_profundidade TEXT,
-                entropia REAL,
-                energia_glcm REAL,
-                homogeneidade_glcm REAL,
-                densidade_bordas REAL,
-                tipo_dano TEXT,
-                tipo_dano_confianca REAL,
-                severidade TEXT,
-                prioridade TEXT,
-                FOREIGN KEY (detection_id) REFERENCES detections(id)
-            )
-        ''')
+        # Verifica e aplica migrations
+        current_version = get_current_version(cursor)
+        
+        if current_version < SCHEMA_VERSION:
+            print(f"[DB] Schema desatualizado (v{current_version}), aplicando migrations...")
+            migrate(cursor, current_version, SCHEMA_VERSION)
+            set_version(cursor, SCHEMA_VERSION)
+        elif current_version == 0:
+            # Primeira vez, apenas define a versão
+            set_version(cursor, SCHEMA_VERSION)
         
         conn.commit()
         conn.close()
+        print(f"[DB] Banco inicializado (v{SCHEMA_VERSION})")
     
-    def add_detection(self, photo_path, boxes, timestamp, analysis_data=None, gps_coords=None):
+    def add_detection(self, photo_path, boxes, timestamp, analysis_data=None, gps_coords=None, lote_id=None):
         """
         Adiciona detecção e seus buracos ao banco.
         
@@ -81,19 +49,22 @@ class DatabaseManager:
             boxes: Lista de boxes detectados
             timestamp: Data/hora da detecção
             analysis_data: Lista de dicionários com análises OpenCV (opcional)
-            gps_coords: Dict com {"lat": float, "lng": float} (opcional)
+            gps_coords: Dict com {"lat": float, "lng": float, "speed": float, "altitude": float} (opcional)
+            lote_id: ID do lote ativo (opcional)
         """
         with self.lock:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
             try:
-                conn = sqlite3.connect(self.db_path)
-                cursor = conn.cursor()
-                
                 lat = gps_coords.get("lat") if gps_coords else None
                 lng = gps_coords.get("lng") if gps_coords else None
+                speed = gps_coords.get("speed") if gps_coords else None
+                altitude = gps_coords.get("altitude") if gps_coords else None
                 
                 cursor.execute(
-                    'INSERT INTO detections (timestamp, photo_path, num_buracos, latitude, longitude) VALUES (?, ?, ?, ?, ?)',
-                    (timestamp, photo_path, len(boxes), lat, lng)
+                    'INSERT INTO detections (timestamp, photo_path, num_buracos, latitude, longitude, velocidade, altitude, lote_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                    (timestamp, photo_path, len(boxes), lat, lng, speed, altitude, lote_id)
                 )
                 detection_id = cursor.lastrowid
                 
@@ -163,17 +134,19 @@ class DatabaseManager:
                     ))
                 
                 conn.commit()
-                conn.close()
                 
                 gps_info = f", GPS: {lat}, {lng}" if lat and lng else ""
-                print(f"✅ [DB] Detecção salva no banco: ID={detection_id}, Buracos={len(boxes)}{gps_info}")
+                print(f"✅ [DB] Detecção salva: ID={detection_id}, Buracos={len(boxes)}{gps_info}")
+                
+                return detection_id
+                
             except Exception as e:
                 print(f"❌ [DB] Erro ao salvar detecção: {e}")
                 import traceback
                 traceback.print_exc()
+                return None
             finally:
                 conn.close()
-            return detection_id
     
     def get_recent(self, limit=20):
         """Retorna detecções recentes com seus buracos"""

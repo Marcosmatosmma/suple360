@@ -2,134 +2,750 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detecção de Buracos - Suple 360</title>
-    <link rel="stylesheet" href="/static/css/style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Suple360 - Detecção de Buracos</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="/static/js/vue.global.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            background: #0a0a0a;
+            color: #fff;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #app {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        .header-stats {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+        }
+
+        .stat-badge {
+            background: rgba(255,255,255,0.2);
+            padding: 5px 12px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        /* Navegação por abas */
+        .tab-nav {
+            display: flex;
+            background: #1a1a1a;
+            border-bottom: 2px solid #333;
+        }
+
+        .tab-button {
+            flex: 1;
+            padding: 18px;
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+            border-bottom: 3px solid transparent;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .tab-button:active {
+            transform: scale(0.95);
+        }
+
+        .tab-button.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+            background: rgba(102, 126, 234, 0.1);
+        }
+
+        /* Conteúdo das abas */
+        .tab-content {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .tab-pane {
+            display: none;
+            height: 100%;
+        }
+
+        .tab-pane.active {
+            display: block;
+        }
+
+        /* ABA: Câmera ao vivo */
+        .camera-view {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .camera-stream {
+            flex: 1;
+            position: relative;
+            background: #000;
+        }
+
+        .camera-stream img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .camera-overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(10px);
+            padding: 15px;
+            border-radius: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-live {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            background: #4CAF50;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* ABA: Histórico */
+        .history-view {
+            padding: 20px;
+            height: 100%;
+            overflow-y: auto;
+        }
+
+        .detection-card {
+            background: #1a1a1a;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            border: 1px solid #333;
+        }
+
+        .detection-image {
+            width: 100%;
+            height: 250px;
+            object-fit: cover;
+            cursor: pointer;
+        }
+
+        .detection-info {
+            padding: 15px;
+        }
+
+        .detection-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #333;
+        }
+
+        .detection-id {
+            font-size: 18px;
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .detection-time {
+            font-size: 12px;
+            color: #888;
+        }
+
+        .buraco-item {
+            background: #252525;
+            padding: 12px;
+            border-radius: 10px;
+            margin-top: 10px;
+        }
+
+        .buraco-stat {
+            display: flex;
+            justify-content: space-between;
+            margin: 5px 0;
+            font-size: 14px;
+        }
+
+        .buraco-stat-label {
+            color: #888;
+        }
+
+        .buraco-stat-value {
+            color: #fff;
+            font-weight: 500;
+        }
+
+        /* ABA: Radar (Mapa 2D) */
+        .map-view {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+        }
+
+        .map-canvas {
+            flex: 1;
+            background: #1a1a1a;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .map-canvas img {
+            max-width: 100%;
+            max-height: 100%;
+            border-radius: 15px;
+        }
+
+        .map-stats {
+            margin-top: 15px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .map-stat-card {
+            background: #1a1a1a;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            border: 1px solid #333;
+        }
+
+        .map-stat-value {
+            font-size: 24px;
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .map-stat-label {
+            font-size: 12px;
+            color: #888;
+            margin-top: 5px;
+        }
+
+        /* ABA: Mapa Leaflet */
+        .leaflet-map-view {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #leafletMap {
+            flex: 1;
+            width: 100%;
+            height: 100%;
+        }
+
+        .leaflet-popup-content {
+            color: #000;
+        }
+
+        /* ABA: Configurações */
+        .settings-view {
+            padding: 20px;
+            height: 100%;
+            overflow-y: auto;
+        }
+
+        .settings-section {
+            background: #1a1a1a;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid #333;
+        }
+
+        .settings-section h3 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #667eea;
+        }
+
+        .settings-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
+            border-bottom: 1px solid #333;
+        }
+
+        .settings-item:last-child {
+            border-bottom: none;
+        }
+
+        .settings-label {
+            font-size: 14px;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-danger {
+            background: #f44336;
+            color: white;
+        }
+
+        .btn-secondary {
+            background: #333;
+            color: white;
+        }
+
+        /* Status GPS */
+        .gps-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+
+        .gps-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .gps-online {
+            background: #4CAF50;
+        }
+
+        .gps-offline {
+            background: #f44336;
+        }
+
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #888;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #333;
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Scrollbar customizado */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #1a1a1a;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #444;
+        }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+        }
+
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+    </style>
 </head>
 <body>
     <div id="app">
-        <div class="container">
-            <h1>Detecção de Buraco.</h1>
-            <p class="subtitle">Sistema de Monitoramento em Tempo Real</p>
-
-            {% raw %}
-            <div class="video-lidar-grid">
-                <div class="video-container">
-                    <div class="mjpeg-stream">
-                        <img src="/video_feed" alt="Stream da câmera" @error="handleStreamError">
-                    </div>
-                    <div class="status-bar">
-                        <span>
-                            <span class="status-indicator live"></span>
-                            {{ streamStatus }}
-                        </span>
-                        <span>{{ currentTime }}</span>
-                    </div>
+        {% raw %}
+        <!-- Header -->
+        <div class="header">
+            <h1><i class="fas fa-car"></i> Suple360</h1>
+            <div class="header-stats">
+                <div class="stat-badge">
+                    <i class="fas fa-bullseye"></i> {{ totalBuracos }} detecções
                 </div>
-                
-                <div class="lidar-container" :class="{ 'zoomed': lidarZoom }">
-                    <div class="lidar-header">
-                        <h3>Scanner LIDAR</h3>
-                        <div class="lidar-actions">
-                            <button class="lidar-zoom-toggle" @click="toggleLidarZoom">
-                                {{ lidarZoom ? '🔎 Voltar' : '🔎 Ampliar' }}
-                            </button>
-                            <button class="lidar-open-tab" @click="openLidarNewTab">
-                                🖥️ Tela cheia
-                            </button>
-                        </div>
-                    </div>
-                    <p class="lidar-tip">Linha vermelha = frente do scanner/veículo</p>
-                    <canvas ref="lidarCanvas" :width="lidarZoom ? 700 : 400" :height="lidarZoom ? 700 : 400"></canvas>
-                    <div class="lidar-scale-control">
-                        <label>Escala: <input type="range" v-model.number="maxScale" min="0.5" max="10" step="0.5" @input="drawLidarMap"></label>
-                        <span class="lidar-scale-display">{{ maxScale.toFixed(1) }}m</span>
-                    </div>
-                    <div class="lidar-info">
-                        <span v-if="lidarOnline" style="color: #4CAF50;">● Online</span>
-                        <span v-else style="color: #f44336;">● Offline</span>
-                    </div>
+                <div class="stat-badge">
+                    {{ currentTime }}
                 </div>
             </div>
+        </div>
 
-            <div class="info-grid">
-                <div class="info-card">
-                    <h3>Total de Buraco.</h3>
-                    <div class="value">{{ totalBuracos }}</div>
-                </div>
-                <div class="info-card">
-                    <h3>Status da Câmera</h3>
-                    <div class="value" :style="{ color: cameraOnline ? '#4CAF50' : '#f44336' }">
-                        {{ cameraOnline ? 'Online' : 'Offline' }}
-                    </div>
-                </div>
-            </div>
+        <!-- Navegação por abas -->
+        <div class="tab-nav">
+            <button class="tab-button" :class="{ active: activeTab === 'camera' }" @click="activeTab = 'camera'">
+                <i class="fas fa-video"></i> Câmera
+            </button>
+            <button class="tab-button" :class="{ active: activeTab === 'history' }" @click="activeTab = 'history'">
+                <i class="fas fa-list"></i> Histórico
+            </button>
+            <button class="tab-button" :class="{ active: activeTab === 'radar' }" @click="activeTab = 'radar'">
+                <i class="fas fa-satellite-dish"></i> Radar
+            </button>
+            <button class="tab-button" :class="{ active: activeTab === 'map' }" @click="activeTab = 'map'">
+                <i class="fas fa-map"></i> Mapa
+            </button>
+            <button class="tab-button" :class="{ active: activeTab === 'settings' }" @click="activeTab = 'settings'">
+                <i class="fas fa-cog"></i> Config
+            </button>
+        </div>
 
-            <!-- Histórico de Detecções -->
-            <div style="margin-top: 30px; padding: 20px; background: #1e1e1e; border-radius: 10px;">
-                <h2>📋 Histórico de Detecções</h2>
-                <p style="color: #999; font-size: 14px;">Buracos detectados com dimensões do LIDAR</p>
-                
-                <div v-if="detections.length === 0" style="text-align: center; padding: 30px; color: #666;">
-                    <p>Nenhuma detecção registrada ainda</p>
-                </div>
-                
-                <div v-else class="detections-grid">
-                    <div v-for="det in detections" :key="det.id" class="detection-card">
-                        <div class="detection-header">
-                            <span style="font-weight: bold; color: #667eea;">Detecção #{{ det.id }}</span>
-                            <span style="font-size: 12px; color: #999;">{{ det.timestamp }}</span>
-                        </div>
-                        
-                        <img :src="'/deteccoes/' + det.photo_path" class="detection-img" :alt="'Buraco ' + det.id">
-                        
-                        <div class="detection-info">
-                            <p><strong>Buracos encontrados:</strong> {{ det.num_buracos }}</p>
-                            <div v-for="buraco in det.buracos" :key="buraco.id" style="margin-top: 10px; padding: 10px; background: #2a2a2a; border-radius: 5px; font-size: 13px;">
-                                <p><strong>Buraco {{ buraco.id }}:</strong></p>
-                                <p>🎯 Confiança: {{ (buraco.confianca * 100).toFixed(1) }}%</p>
-                                <p>📏 Distância: {{ buraco.distancia_m ? buraco.distancia_m + ' m' : 'N/A' }}</p>
-                                <p>↔️ Largura: {{ buraco.largura_m ? buraco.largura_m.toFixed(2) + ' m' : 'N/A' }}</p>
+        <!-- Conteúdo das abas -->
+        <div class="tab-content">
+            <!-- ABA: Câmera ao vivo -->
+            <div class="tab-pane" :class="{ active: activeTab === 'camera' }">
+                <div class="camera-view">
+                    <div class="camera-stream">
+                        <img src="/video_feed" alt="Stream da câmera">
+                        <div class="camera-overlay">
+                            <div class="status-live">
+                                <div class="status-dot"></div>
+                                <span>AO VIVO</span>
+                            </div>
+                            <div class="gps-status">
+                                <div class="gps-dot" :class="gpsOnline ? 'gps-online' : 'gps-offline'"></div>
+                                <span>{{ gpsOnline ? 'GPS OK' : 'GPS OFF' }}</span>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="controls">
-                <button class="btn-primary" @click="refreshStream">
-                    🔄 Atualizar Stream
-                </button>
-                <button class="btn-secondary" @click="loadDetections">
-                    🔄 Carregar Histórico
-                </button>
-                <button class="btn-secondary" @click="openStats">
-                    📊 Estatísticas
-                </button>
-                <button class="btn-secondary" @click="testLidar">
-                    📡 Testar LIDAR
-                </button>
-                <button class="btn-secondary" @click="openMap">
-                    🗺️ Mapa 2D
-                </button>
-                <button class="btn-secondary" @click="openCalibration">
-                    📐 Gerar Padrões
-                </button>
-                <button class="btn-secondary" @click="openCalibrationLive">
-                    🎯 Calibração Live
-                </button>
-                <button class="btn-danger" @click="clearHistory">
-                    🗑️ Limpar Histórico
-                </button>
+            <!-- ABA: Histórico -->
+            <div class="tab-pane" :class="{ active: activeTab === 'history' }">
+                <div class="history-view">
+                    <div v-if="loading" class="loading">
+                        <div class="spinner"></div>
+                        <p>Carregando detecções...</p>
+                    </div>
+
+                    <div v-else-if="detections.length === 0" class="empty-state">
+                        <div class="empty-state-icon"><i class="fas fa-inbox" style="font-size: 64px;"></i></div>
+                        <h3>Nenhuma detecção ainda</h3>
+                        <p>As detecções aparecerão aqui automaticamente</p>
+                    </div>
+
+                    <div v-else>
+                        <div v-for="det in detections" :key="det.id" class="detection-card">
+                            <img :src="'/deteccoes/' + det.photo_path" class="detection-image" :alt="'Detecção ' + det.id" @click="openImage('/deteccoes/' + det.photo_path)">
+                            
+                            <div class="detection-info">
+                                <div class="detection-header">
+                                    <span class="detection-id">#{{ det.id }}</span>
+                                    <span class="detection-time">{{ det.timestamp }}</span>
+                                </div>
+
+                                <div v-if="det.latitude && det.longitude" style="margin-bottom: 10px; font-size: 13px; color: #888;">
+                                    <i class="fas fa-map-marker-alt"></i> {{ det.latitude.toFixed(6) }}, {{ det.longitude.toFixed(6) }}
+                                </div>
+
+                                <div style="margin-bottom: 10px;">
+                                    <strong>{{ det.num_buracos }}</strong> buraco(s) detectado(s)
+                                </div>
+
+                                <div v-for="buraco in det.buracos" :key="buraco.id" class="buraco-item">
+                                    <div class="buraco-stat">
+                                        <span class="buraco-stat-label">Confiança</span>
+                                        <span class="buraco-stat-value">{{ (buraco.confianca * 100).toFixed(1) }}%</span>
+                                    </div>
+                                    <div class="buraco-stat" v-if="buraco.distancia_m">
+                                        <span class="buraco-stat-label">Distância</span>
+                                        <span class="buraco-stat-value">{{ buraco.distancia_m.toFixed(2) }}m</span>
+                                    </div>
+                                    <div class="buraco-stat" v-if="buraco.area_m2">
+                                        <span class="buraco-stat-label">Área</span>
+                                        <span class="buraco-stat-value">{{ buraco.area_m2.toFixed(4) }}m²</span>
+                                    </div>
+                                    <div class="buraco-stat" v-if="buraco.severidade">
+                                        <span class="buraco-stat-label">Severidade</span>
+                                        <span class="buraco-stat-value" :style="{ color: getSeverityColor(buraco.severidade) }">
+                                            {{ buraco.severidade.toUpperCase() }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <div class="footer">
-                <p>Sistema rodando em: <strong>{{ serverIP }}</strong></p>
-                <p>Última atualização: {{ lastUpdate }}</p>
+            <!-- ABA: Radar (Mapa 2D) -->
+            <div class="tab-pane" :class="{ active: activeTab === 'radar' }">
+                <div class="map-view">
+                    <div class="map-canvas">
+                        <img v-if="mapImage" :src="mapImage" alt="Mapa 2D">
+                        <div v-else class="loading">
+                            <div class="spinner"></div>
+                            <p>Carregando radar...</p>
+                        </div>
+                    </div>
+                    
+                    <div class="map-stats">
+                        <div class="map-stat-card">
+                            <div class="map-stat-value">{{ mapStats.total_buracos || 0 }}</div>
+                            <div class="map-stat-label">Buracos</div>
+                        </div>
+                        <div class="map-stat-card">
+                            <div class="map-stat-value">{{ mapStats.area_mapeada || '0.0' }}</div>
+                            <div class="map-stat-label">Área (m²)</div>
+                        </div>
+                        <div class="map-stat-card">
+                            <div class="map-stat-value">{{ mapStats.pontos_lidar || 0 }}</div>
+                            <div class="map-stat-label">Pontos LIDAR</div>
+                        </div>
+                    </div>
+                </div>
             </div>
-            {% endraw %}
+
+            <!-- ABA: Mapa (Leaflet GPS) -->
+            <div class="tab-pane" :class="{ active: activeTab === 'map' }">
+                <div class="leaflet-map-view">
+                    <div id="leafletMap"></div>
+                </div>
+            </div>
+
+            <!-- ABA: Configurações -->
+            <div class="tab-pane" :class="{ active: activeTab === 'settings' }">
+                <div class="settings-view">
+                    <div class="settings-section">
+                        <h3><i class="fas fa-bullseye"></i> Controle de Lote</h3>
+                        
+                        <div v-if="!loteAtivo" style="margin-bottom: 15px;">
+                            <input 
+                                type="text" 
+                                v-model="nomeLote" 
+                                placeholder="Nome do lote (opcional)"
+                                style="width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #333; background: #252525; color: #fff; margin-bottom: 10px;"
+                            >
+                        </div>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">
+                                <span v-if="loteAtivo" style="color: #4CAF50; font-weight: 600;">
+                                    <i class="fas fa-circle"></i> Lote Ativo: {{ loteNome }}
+                                </span>
+                                <span v-else style="color: #888;">
+                                    <i class="far fa-circle"></i> Nenhum lote ativo
+                                </span>
+                            </div>
+                            <button 
+                                v-if="!loteAtivo" 
+                                class="btn btn-primary" 
+                                @click="startLote"
+                                style="background: #4CAF50;">
+                                <i class="fas fa-play"></i> Iniciar Detecção
+                            </button>
+                            <button 
+                                v-else 
+                                class="btn btn-danger" 
+                                @click="stopLote">
+                                <i class="fas fa-stop"></i> Parar Detecção
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="settings-section">
+                        <h3><i class="fas fa-wrench"></i> Ações do Sistema</h3>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">Limpar histórico de detecções</div>
+                            <button class="btn btn-danger" @click="clearHistory"><i class="fas fa-trash"></i> Limpar</button>
+                        </div>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">Limpar mapa 2D</div>
+                            <button class="btn btn-danger" @click="clearMap"><i class="fas fa-trash"></i> Limpar Mapa</button>
+                        </div>
+
+                        <div class="settings-item">
+                            <div class="settings-label">Atualizar dados</div>
+                            <button class="btn btn-primary" @click="loadAll"><i class="fas fa-sync"></i> Atualizar</button>
+                        </div>
+                    </div>
+
+                    <div class="settings-section">
+                        <h3><i class="fas fa-signal"></i> Status do Sistema</h3>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">Câmera</div>
+                            <span :style="{ color: cameraOnline ? '#4CAF50' : '#f44336' }">
+                                {{ cameraOnline ? '● Online' : '● Offline' }}
+                            </span>
+                        </div>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">GPS</div>
+                            <span :style="{ color: gpsOnline ? '#4CAF50' : '#f44336' }">
+                                {{ gpsOnline ? '● Online' : '● Offline' }}
+                            </span>
+                        </div>
+                        
+                        <div v-if="gpsOnline && gpsCoords" class="settings-item">
+                            <div class="settings-label">Satélites</div>
+                            <span style="font-weight: 500; color: #667eea;">{{ gpsCoords.sats }}</span>
+                        </div>
+                        
+                        <div v-if="gpsOnline && gpsCoords && gpsCoords.altitude" class="settings-item">
+                            <div class="settings-label">Altitude</div>
+                            <span style="font-weight: 500; color: #667eea;">{{ gpsCoords.altitude.toFixed(1) }} m</span>
+                        </div>
+                        
+                        <div v-if="gpsOnline && gpsCoords && gpsCoords.speed !== undefined" class="settings-item">
+                            <div class="settings-label">Velocidade</div>
+                            <span style="font-weight: 500; color: #667eea;">{{ gpsCoords.speed.toFixed(1) }} km/h</span>
+                        </div>
+
+                        <div class="settings-item">
+                            <div class="settings-label">LIDAR</div>
+                            <span :style="{ color: lidarOnline ? '#4CAF50' : '#f44336' }">
+                                {{ lidarOnline ? '● Online' : '● Offline' }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="settings-section">
+                        <h3><i class="fas fa-chart-bar"></i> Estatísticas</h3>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">Total de detecções</div>
+                            <span style="font-weight: 600; color: #667eea;">{{ totalDetections }}</span>
+                        </div>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">Total de buracos</div>
+                            <span style="font-weight: 600; color: #667eea;">{{ totalBuracos }}</span>
+                        </div>
+                    </div>
+
+                    <div class="settings-section">
+                        <h3><i class="fas fa-link"></i> Links Rápidos</h3>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">Calibração de câmera</div>
+                            <button class="btn btn-secondary" @click="openCalibration"><i class="fas fa-camera"></i> Abrir</button>
+                        </div>
+                        
+                        <div class="settings-item">
+                            <div class="settings-label">LIDAR em tela cheia</div>
+                            <button class="btn btn-secondary" @click="openLidar"><i class="fas fa-radar"></i> Abrir</button>
+                        </div>
+                    </div>
+
+                    <div class="settings-section" style="border-top: 2px solid #f44336; padding-top: 20px;">
+                        <h3><i class="fas fa-tools"></i> Manutenção</h3>
+                        
+                        <div class="settings-item" style="flex-direction: column; align-items: stretch; gap: 10px;">
+                            <div class="settings-label" style="color: #f44336; font-weight: 600;">
+                                <i class="fas fa-exclamation-triangle"></i> Fechar Navegador (Requer Senha)
+                            </div>
+                            <input 
+                                v-model="senhaManutencao" 
+                                type="password" 
+                                placeholder="Digite a senha" 
+                                class="btn btn-secondary"
+                                style="text-align: center; background: white; color: #333; border: 2px solid #ddd;"
+                                @keyup.enter="fecharNavegador"
+                            />
+                            <button 
+                                class="btn" 
+                                style="background: #f44336; color: white; font-weight: 600;"
+                                @click="fecharNavegador"
+                            >
+                                <i class="fas fa-times-circle"></i> Fechar Sistema
+                            </button>
+                            <small v-if="erroSenha" style="color: #f44336; text-align: center; margin-top: -5px;">
+                                <i class="fas fa-exclamation-circle"></i> {{ erroSenha }}
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
+        {% endraw %}
     </div>
 
     <script>
@@ -138,314 +754,346 @@
         createApp({
             data() {
                 return {
-                    streamStatus: 'Conectando...',
-                    totalBuracos: 0,
-                    cameraOnline: false,
-                    currentTime: new Date().toLocaleTimeString('pt-BR'),
-                    lastUpdate: 'Aguardando dados...',
-                    serverIP: window.location.hostname + ':' + window.location.port,
-                    lidarData: {},
-                    lidarOnline: false,
+                    activeTab: 'camera',
                     detections: [],
-                    lidarZoom: false,
-                    maxScale: 8  // Escala máxima padrão em metros
+                    totalBuracos: 0,
+                    totalDetections: 0,
+                    currentTime: '',
+                    cameraOnline: true,
+                    gpsOnline: false,
+                    lidarOnline: false,
+                    loading: false,
+                    mapImage: null,
+                    mapStats: {},
+                    leafletMap: null,
+                    currentMarker: null,
+                    gpsCoords: null,
+                    loteAtivo: false,
+                    loteNome: '',
+                    nomeLote: '',
+                    senhaManutencao: '',
+                    erroSenha: ''
                 };
             },
             mounted() {
-                if (window.location.hash === '#lidar-full') {
-                    this.lidarZoom = true;
-                    this.$nextTick(() => this.drawLidarMap());
+                this.updateTime();
+                setInterval(() => this.updateTime(), 1000);
+                
+                this.loadAll();
+                setInterval(() => this.loadStats(), 5000);
+                
+                // Auto-reload histórico quando aba está ativa
+                setInterval(() => {
+                    if (this.activeTab === 'history') {
+                        this.loadDetections();
+                    }
+                }, 10000);
+
+                // Auto-reload radar
+                setInterval(() => {
+                    if (this.activeTab === 'radar') {
+                        this.loadMap();
+                    }
+                }, 5000);
+
+                // Atualizar GPS para mapa
+                setInterval(() => {
+                    this.checkGPS();
+                }, 3000);
+            },
+            watch: {
+                activeTab(newTab) {
+                    if (newTab === 'map') {
+                        this.$nextTick(() => {
+                            this.initLeafletMap();
+                        });
+                    }
+                },
+                gpsCoords(newCoords) {
+                    if (newCoords && this.leafletMap) {
+                        this.updateMapPosition(newCoords.lat, newCoords.lng);
+                    }
                 }
-
-                // Atualizar hora a cada segundo
-                setInterval(() => {
-                    this.currentTime = new Date().toLocaleTimeString('pt-BR');
-                }, 1000);
-
-                // Simular conexão com stream
-                setTimeout(() => {
-                    this.streamStatus = 'Ao vivo';
-                    this.cameraOnline = true;
-                    this.lastUpdate = new Date().toLocaleTimeString('pt-BR');
-                }, 2000);
-
-                // Carregar dados de buracos
-                this.loadDetections();
-                
-                // Polling de detecções a cada 2 segundos
-                setInterval(() => {
-                    this.loadDetections();
-                }, 2000);
-                
-                // Polling LIDAR e renderização do mapa
-                this.updateLidar();
-                setInterval(() => {
-                    this.updateLidar();
-                }, 500); // Atualiza a cada 500ms
             },
             methods: {
-                handleStreamError() {
-                    this.streamStatus = 'Erro ao conectar';
-                    this.cameraOnline = false;
+                updateTime() {
+                    const now = new Date();
+                    this.currentTime = now.toLocaleTimeString('pt-BR');
                 },
-                refreshStream() {
-                    this.streamStatus = 'Reconectando...';
-                    // Forçar recarga do stream
-                    const img = document.querySelector('.video-container img');
-                    if (img) {
-                        img.src = '/video_feed?' + Date.now();
+                
+                async loadAll() {
+                    await Promise.all([
+                        this.loadStats(),
+                        this.loadDetections(),
+                        this.loadMap(),
+                        this.checkGPS(),
+                        this.checkLidar(),
+                        this.checkLoteAtivo()
+                    ]);
+                },
+
+                async loadStats() {
+                    try {
+                        const res = await fetch('/api/detections/stats');
+                        const data = await res.json();
+                        this.totalDetections = data.total_detections || 0;
+                        this.totalBuracos = data.total_buracos || 0;
+                    } catch (e) {
+                        console.error('Erro ao carregar stats:', e);
                     }
-                    setTimeout(() => {
-                        this.streamStatus = 'Ao vivo';
-                        this.cameraOnline = true;
-                    }, 1000);
                 },
-                loadDetections() {
-                    fetch('/api/detections/recent')
-                        .then(res => res.json())
-                        .then(data => {
-                            this.detections = data.detections || [];
-                            // Atualiza total de buracos
-                            this.totalBuracos = data.detections.reduce((sum, d) => sum + d.num_buracos, 0);
-                            this.lastUpdate = new Date().toLocaleTimeString('pt-BR');
-                        })
-                        .catch(err => {
-                            console.error('Erro ao carregar detecções:', err);
-                        });
+
+                async loadDetections() {
+                    this.loading = true;
+                    try {
+                        const res = await fetch('/api/detections/recent');
+                        const data = await res.json();
+                        this.detections = data.detections || [];
+                    } catch (e) {
+                        console.error('Erro ao carregar detecções:', e);
+                    } finally {
+                        this.loading = false;
+                    }
                 },
-                openStats() {
-                    fetch('/api/detections/stats')
-                        .then(res => res.json())
-                        .then(stats => {
-                            alert('📊 Estatísticas do Sistema\n\n' +
-                                  'Total de Detecções: ' + stats.total_detections + '\n' +
-                                  'Total de Buracos: ' + stats.total_buracos + '\n' +
-                                  'Atualmente exibindo: ' + this.detections.length + ' detecções recentes');
-                        })
-                        .catch(err => alert('Erro ao carregar estatísticas'));
+
+                async loadMap() {
+                    try {
+                        const res = await fetch('/api/map/current');
+                        const data = await res.json();
+                        if (data.success) {
+                            this.mapImage = data.image;
+                            this.mapStats = data.statistics || {};
+                        }
+                    } catch (e) {
+                        console.error('Erro ao carregar mapa:', e);
+                    }
                 },
-                testLidar() {
-                    fetch('/api/test-lidar')
-                        .then(res => res.json())
-                        .then(data => {
-                            if (data.success) {
-                                let msg = '📡 Teste de Distâncias LIDAR\n\n';
-                                msg += 'Setores com dados: ' + data.total_sectors + '\n\n';
-                                data.lidar_test.forEach(sector => {
-                                    msg += `Setor ${sector.sector} (${sector.angle_deg}°):\n`;
-                                    msg += `  Distância Média: ${sector.avg_distance_m}m\n`;
-                                    msg += `  Mínima: ${sector.min_distance_m}m\n`;
-                                    msg += `  Máxima: ${sector.max_distance_m}m\n`;
-                                    msg += `  Pontos: ${sector.num_points}\n\n`;
-                                });
-                                alert(msg);
-                            } else {
-                                alert('❌ LIDAR offline ou sem dados');
-                            }
-                        })
-                        .catch(err => alert('Erro ao testar LIDAR: ' + err));
-                },
-                clearHistory() {
-                    if (confirm('⚠️ ATENÇÃO!\n\nIsso vai deletar:\n- Todos os registros do banco de dados\n- Todas as imagens de detecção\n\nTem certeza?')) {
-                        // Limpa a tela imediatamente
-                        this.detections = [];
-                        this.totalBuracos = 0;
+
+                async checkGPS() {
+                    try {
+                        const res = await fetch('/api/gps/status');
+                        const data = await res.json();
+                        this.gpsOnline = data.connected || false;
                         
-                        fetch('/api/clear-history', { method: 'POST' })
-                            .then(res => res.json())
-                            .then(data => {
-                                if (data.success) {
-                                    alert('✅ Histórico limpo com sucesso!');
-                                    // Recarrega após um pequeno delay para garantir que o banco foi reinicializado
-                                    setTimeout(() => this.loadDetections(), 500);
-                                } else {
-                                    alert('❌ Erro ao limpar: ' + data.error);
-                                    this.loadDetections(); // Restaura os dados
-                                }
-                            })
-                            .catch(err => {
-                                alert('Erro: ' + err);
-                                this.loadDetections(); // Restaura os dados em caso de erro
-                            });
+                        if (data.connected && data.lat && data.lng) {
+                            this.gpsCoords = {
+                                lat: data.lat,
+                                lng: data.lng,
+                                sats: data.sats || 0,
+                                hdop: data.hdop,
+                                speed: data.speed || 0,
+                                altitude: data.altitude
+                            };
+                        }
+                    } catch (e) {
+                        this.gpsOnline = false;
                     }
                 },
-                toggleLidarZoom() {
-                    this.lidarZoom = !this.lidarZoom;
-                    // Redesenha após o próximo tick para aplicar o novo tamanho
-                    this.$nextTick(() => this.drawLidarMap());
+
+                initLeafletMap() {
+                    if (this.leafletMap) return;
+
+                    this.leafletMap = L.map('leafletMap').setView([-15.7942, -47.8822], 13);
+
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '© OpenStreetMap contributors',
+                        maxZoom: 19
+                    }).addTo(this.leafletMap);
+
+                    if (this.gpsCoords) {
+                        this.updateMapPosition(this.gpsCoords.lat, this.gpsCoords.lng);
+                    }
                 },
-                openLidarNewTab() {
-                    const url = window.location.origin + '/lidar';
-                    window.open(url, '_blank');
+
+                updateMapPosition(lat, lng) {
+                    if (!this.leafletMap) return;
+
+                    if (this.currentMarker) {
+                        this.currentMarker.setLatLng([lat, lng]);
+                    } else {
+                        this.currentMarker = L.marker([lat, lng]).addTo(this.leafletMap);
+                        this.currentMarker.bindPopup('<b>Localização Atual</b><br>' + 
+                            'Lat: ' + lat.toFixed(6) + '<br>' +
+                            'Lng: ' + lng.toFixed(6) +
+                            (this.gpsCoords ? '<br>Satélites: ' + this.gpsCoords.sats : '') +
+                            (this.gpsCoords && this.gpsCoords.speed ? '<br>Velocidade: ' + this.gpsCoords.speed.toFixed(1) + ' km/h' : '') +
+                            (this.gpsCoords && this.gpsCoords.altitude ? '<br>Altitude: ' + this.gpsCoords.altitude.toFixed(1) + ' m' : ''));
+                    }
+
+                    this.leafletMap.setView([lat, lng], 16);
                 },
-                openMap() {
-                    const url = window.location.origin + '/map';
-                    window.open(url, '_blank');
+
+                async checkLidar() {
+                    try {
+                        const res = await fetch('/api/lidar/latest');
+                        const data = await res.json();
+                        this.lidarOnline = data.available || false;
+                    } catch (e) {
+                        this.lidarOnline = false;
+                    }
                 },
+
+                async clearHistory() {
+                    if (!confirm('Tem certeza que deseja limpar TODO o histórico?')) return;
+                    
+                    try {
+                        const res = await fetch('/api/clear-history', { method: 'POST' });
+                        const data = await res.json();
+                        if (data.success) {
+                            alert('Histórico limpo com sucesso!');
+                            this.loadAll();
+                        }
+                    } catch (e) {
+                        alert('Erro ao limpar histórico: ' + e.message);
+                    }
+                },
+
+                async clearMap() {
+                    if (!confirm('Tem certeza que deseja limpar o mapa?')) return;
+                    
+                    try {
+                        const res = await fetch('/api/map/clear', { method: 'POST' });
+                        const data = await res.json();
+                        if (data.success) {
+                            alert('Mapa limpo!');
+                            this.loadMap();
+                        }
+                    } catch (e) {
+                        alert('Erro ao limpar mapa: ' + e.message);
+                    }
+                },
+
+                openImage(src) {
+                    window.open(src, '_blank');
+                },
+
                 openCalibration() {
-                    const url = window.location.origin + '/calibracao';
-                    window.open(url, '_blank');
+                    window.open('/calibracao_live', '_blank');
                 },
-                openCalibrationLive() {
-                    const url = window.location.origin + '/calibracao_live';
-                    window.open(url, '_blank');
+
+                openLidar() {
+                    window.open('/lidar', '_blank');
                 },
-                updateLidar() {
-                    fetch('/api/lidar/latest')
-                        .then(res => res.json())
-                        .then(data => {
-                            this.lidarData = data.sectors || {};
-                            this.lidarOnline = data.available || false;
-                            this.drawLidarMap();
-                        })
-                        .catch(err => {
-                            console.error('Erro ao buscar LIDAR:', err);
-                            this.lidarOnline = false;
+
+                async fecharNavegador() {
+                    // Limpa mensagem de erro anterior
+                    this.erroSenha = '';
+                    
+                    // Verifica senha
+                    if (this.senhaManutencao !== '999466') {
+                        this.erroSenha = 'Senha incorreta!';
+                        this.senhaManutencao = '';
+                        return;
+                    }
+                    
+                    // Senha correta - confirma antes de fechar
+                    if (!confirm('Tem certeza que deseja fechar o navegador?')) {
+                        this.senhaManutencao = '';
+                        return;
+                    }
+                    
+                    try {
+                        // Tenta chamar API para fechar navegador
+                        const response = await fetch('/api/sistema/fechar-navegador', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ senha: this.senhaManutencao })
                         });
+                        
+                        if (response.ok) {
+                            alert('Navegador será fechado...');
+                            // Tenta fechar a janela
+                            window.close();
+                            // Se não funcionar, tenta alternativa
+                            setTimeout(() => {
+                                window.location.href = 'about:blank';
+                            }, 500);
+                        } else {
+                            this.erroSenha = 'Erro ao fechar navegador';
+                        }
+                    } catch (error) {
+                        console.error('Erro:', error);
+                        this.erroSenha = 'Erro de conexão';
+                    }
+                    
+                    this.senhaManutencao = '';
                 },
-                drawLidarMap() {
-                    const canvas = this.$refs.lidarCanvas;
-                    if (!canvas) return;
-                    const ctx = canvas.getContext('2d');
-                    const w = canvas.width;
-                    const h = canvas.height;
-                    const cx = w / 2;
-                    const cy = h / 2;
-                    const maxRadius = Math.min(w, h) / 2 - 20;
-                    const maxDist = this.maxScale * 1000;  // Usar escala dinâmica em mm
 
-                    // Limpa canvas
-                    ctx.fillStyle = '#1a1a1a';
-                    ctx.fillRect(0, 0, w, h);
+                getSeverityColor(severity) {
+                    const colors = {
+                        'baixa': '#4CAF50',
+                        'media': '#FF9800',
+                        'alta': '#f44336',
+                        'critica': '#D32F2F'
+                    };
+                    return colors[severity?.toLowerCase()] || '#888';
+                },
 
-                    // Grade circular com labels de distância
-                    ctx.strokeStyle = '#333';
-                    ctx.lineWidth = 1;
-                    ctx.fillStyle = '#666';
-                    ctx.font = '10px monospace';
-                    ctx.textAlign = 'center';
-                    for (let r = maxRadius / 4; r <= maxRadius; r += maxRadius / 4) {
-                        ctx.beginPath();
-                        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                        ctx.stroke();
-                        
-                        // Label de distância (a cada 2m)
-                        const distMetros = (r / maxRadius) * this.maxScale;
-                        ctx.fillText(distMetros.toFixed(1) + 'm', cx, cy - r - 5);
+                async checkLoteAtivo() {
+                    try {
+                        const res = await fetch('/api/lotes/current');
+                        const data = await res.json();
+                        if (data.success && data.lote) {
+                            this.loteAtivo = data.lote.status === 'ativo';
+                            this.loteNome = data.lote.nome;
+                        } else {
+                            this.loteAtivo = false;
+                            this.loteNome = '';
+                        }
+                    } catch (e) {
+                        console.error('Erro ao verificar lote:', e);
                     }
+                },
 
-                    // Linhas angulares (cada 45°)
-                    for (let angle = 0; angle < 360; angle += 45) {
-                        const rad = (angle - 90) * Math.PI / 180;
-                        ctx.beginPath();
-                        ctx.moveTo(cx, cy);
-                        ctx.lineTo(cx + maxRadius * Math.cos(rad), cy + maxRadius * Math.sin(rad));
-                        ctx.stroke();
-                    }
-
-                    // Desenha contorno do ambiente (conectando pontos LIDAR)
-                    if (this.lidarOnline && Object.keys(this.lidarData).length > 0) {
-                        // Converte dados para array ordenado por ângulo
-                        const points = [];
-                        for (const [sector, distance] of Object.entries(this.lidarData)) {
-                            const angle = parseFloat(sector);
-                            const rad = (angle - 90) * Math.PI / 180;
-                            const distClamped = Math.min(distance, maxDist);
-                            const r = (distClamped / maxDist) * maxRadius;
-                            const x = cx + r * Math.cos(rad);
-                            const y = cy + r * Math.sin(rad);
-                            points.push({ angle, x, y, distance, rad });
-                        }
-                        
-                        // Ordena por ângulo
-                        points.sort((a, b) => a.angle - b.angle);
-
-                        // Desenha linhas conectando os pontos (contorno do ambiente)
-                        ctx.strokeStyle = '#00ff00';
-                        ctx.lineWidth = 2;
-                        ctx.globalAlpha = 0.7;
-                        
-                        if (points.length > 1) {
-                            ctx.beginPath();
-                            ctx.moveTo(points[0].x, points[0].y);
-                            for (let i = 1; i < points.length; i++) {
-                                ctx.lineTo(points[i].x, points[i].y);
-                            }
-                            // Fecha o polígono
-                            ctx.lineTo(points[0].x, points[0].y);
-                            ctx.stroke();
-                        }
-
-                        // Desenha os pontos LIDAR como dots
-                        ctx.globalAlpha = 1;
-                        ctx.fillStyle = '#00ff00';
-                        for (const point of points) {
-                            ctx.beginPath();
-                            ctx.arc(point.x, point.y, 3, 0, Math.PI * 2);
-                            ctx.fill();
-                        }
-
-                        // Calcula e exibe largura estimada da rodovia (diferença lateral)
-                        ctx.globalAlpha = 0.8;
-                        ctx.strokeStyle = '#ffff00';
-                        ctx.lineWidth = 1;
-                        ctx.setLineDash([3, 3]);
-                        
-                        // Encontra os pontos mais largos laterais (~90° e ~270°)
-                        const leftPoints = points.filter(p => p.angle >= 60 && p.angle <= 120);
-                        const rightPoints = points.filter(p => p.angle >= 240 && p.angle <= 300);
-                        
-                        if (leftPoints.length > 0 && rightPoints.length > 0) {
-                            const leftP = leftPoints.reduce((a, b) => a.distance < b.distance ? a : b);
-                            const rightP = rightPoints.reduce((a, b) => a.distance < b.distance ? a : b);
-                            
-                            ctx.beginPath();
-                            ctx.moveTo(leftP.x, leftP.y);
-                            ctx.lineTo(rightP.x, rightP.y);
-                            ctx.stroke();
-                            
-                            // Label de largura
-                            const width = (leftP.distance + rightP.distance) / 1000; // em metros
-                            const midX = (leftP.x + rightP.x) / 2;
-                            const midY = (leftP.y + rightP.y) / 2;
-                            ctx.globalAlpha = 1;
-                            ctx.fillStyle = '#ffff00';
-                            ctx.font = 'bold 12px monospace';
-                            ctx.textAlign = 'center';
-                            ctx.fillText(`L: ${width.toFixed(2)}m`, midX, midY + 15);
-                        }
-                        
-                        ctx.setLineDash([]);
-                        ctx.globalAlpha = 1;
-                    }
-
-                    // Centro (posição do sensor)
-                    ctx.fillStyle = '#667eea';
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-                    ctx.fill();
+                async startLote() {
+                    const nome = this.nomeLote || `Lote ${new Date().toLocaleString('pt-BR')}`;
                     
-                    // Label do centro
-                    ctx.fillStyle = '#667eea';
-                    ctx.font = '10px monospace';
-                    ctx.textAlign = 'center';
-                    ctx.fillText('LIDAR', cx, cy + 18);
+                    if (!confirm(`Iniciar lote "${nome}"?\n\nO sistema começará a detectar buracos e registrar a trajetória.`)) {
+                        return;
+                    }
 
-                    // Marcador frontal (0°) - reta vermelha indicando frente
-                    ctx.strokeStyle = '#ff0000';
-                    ctx.lineWidth = 3;
-                    ctx.beginPath();
-                    ctx.moveTo(cx, cy);
-                    ctx.lineTo(cx, cy - maxRadius * 0.9);
-                    ctx.stroke();
-                    
-                    // Triângulo na frente
-                    ctx.fillStyle = '#ff0000';
-                    ctx.beginPath();
-                    ctx.moveTo(cx, cy - maxRadius * 0.95);
-                    ctx.lineTo(cx - 5, cy - maxRadius * 0.85);
-                    ctx.lineTo(cx + 5, cy - maxRadius * 0.85);
-                    ctx.fill();
+                    try {
+                        const res = await fetch('/api/lotes/start', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({ nome })
+                        });
+                        
+                        const data = await res.json();
+                        if (data.success) {
+                            alert(`✓ ${data.message}`);
+                            this.loteAtivo = true;
+                            this.loteNome = nome;
+                            this.nomeLote = '';
+                        } else {
+                            alert('Erro: ' + data.error);
+                        }
+                    } catch (e) {
+                        alert('Erro ao iniciar lote: ' + e.message);
+                    }
+                },
+
+                async stopLote() {
+                    if (!confirm('Finalizar lote atual?\n\nA detecção será pausada.')) {
+                        return;
+                    }
+
+                    try {
+                        const res = await fetch('/api/lotes/stop', {
+                            method: 'POST'
+                        });
+                        
+                        const data = await res.json();
+                        if (data.success) {
+                            alert(`✓ ${data.message}`);
+                            this.loteAtivo = false;
+                            this.loteNome = '';
+                        } else {
+                            alert('Erro: ' + data.error);
+                        }
+                    } catch (e) {
+                        alert('Erro ao parar lote: ' + e.message);
+                    }
                 }
             }
         }).mount('#app');

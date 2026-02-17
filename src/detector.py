@@ -1,6 +1,8 @@
 import cv2
 import time
 import threading
+
+from config import DETECTION_WIDTH, DETECTION_HEIGHT
 from utils import draw_overlays
 from opencv_analyzer import OpenCVAnalyzer
 from tracker import BuracoTracker
@@ -19,6 +21,13 @@ class Detector:
         self.detection_counter = 0
         self.gps_manager = gps_manager
         
+        # Controle de lotes
+        self.lote_ativo = False
+        self.current_lote_id = None
+        self.last_trajectory_save = 0
+        self.trajectory_save_interval = 3  # segundos
+        self.last_saved_coords = None  # Última coordenada salva
+        
         # Módulos da Fase 1
         self.opencv_analyzer = OpenCVAnalyzer()
         self.tracker = BuracoTracker(iou_threshold=0.3, max_age_seconds=5.0)
@@ -29,19 +38,25 @@ class Detector:
     def detection_loop(self):
         """Loop de detecção contínua com análise OpenCV e tracking"""
         while True:
+            # Salva trajetória continuamente quando lote está ativo
+            if self.lote_ativo and self.current_lote_id:
+                current_time = time.time()
+                if current_time - self.last_trajectory_save >= self.trajectory_save_interval:
+                    self._save_trajectory_point()
+                    self.last_trajectory_save = current_time
+            
             frame = self.camera_manager.get_latest_frame()
             if frame is None:
                 time.sleep(0.01)
                 continue
             
             # Detecção YOLO em resolução reduzida
-            target_w, target_h = 640, 360
-            det_input = cv2.resize(frame, (target_w, target_h))
+            det_input = cv2.resize(frame, (DETECTION_WIDTH, DETECTION_HEIGHT))
             results = self.model(det_input)
             
             # Escala boxes de volta para resolução original
-            scale_x = frame.shape[1] / target_w
-            scale_y = frame.shape[0] / target_h
+            scale_x = frame.shape[1] / DETECTION_WIDTH
+            scale_y = frame.shape[0] / DETECTION_HEIGHT
             detections = []
             frame_w = frame.shape[1]
             
@@ -71,8 +86,8 @@ class Detector:
             # Atualiza tracker e identifica novos buracos
             novos_buracos, buracos_atualizados = self.tracker.update(detections)
             
-            # Processa apenas NOVOS buracos (evita duplicatas)
-            if novos_buracos:
+            # Processa apenas NOVOS buracos (evita duplicatas) E somente se lote estiver ativo
+            if novos_buracos and self.lote_ativo:
                 self.detection_counter += 1
                 text = f"✓ NOVO BURACO! (Total: {len(novos_buracos)})"
                 color = (0, 0, 255)
@@ -139,7 +154,8 @@ class Detector:
                     boxes=all_boxes,
                     timestamp=timestamp,
                     analysis_data=analysis_data,
-                    gps_coords=gps_coords
+                    gps_coords=gps_coords,
+                    lote_id=self.current_lote_id
                 )
             elif buracos_atualizados:
                 # Buracos já conhecidos (apenas atualiza display)
@@ -175,6 +191,54 @@ class Detector:
         rel = (x_center / frame_width) - 0.5  # -0.5 a 0.5
         angle_deg = rel * self.cam_hfov_deg
         return angle_deg
+    
+    def _save_trajectory_point(self):
+        """Salva ponto de trajetória do veículo no banco (somente se houver movimento)"""
+        if not self.gps_manager or not self.current_lote_id:
+            return
+        
+        try:
+            import sqlite3
+            coords = self.gps_manager.get_coordinates()
+            if not coords:
+                return
+            
+            lat = coords['lat']
+            lng = coords['lng']
+            speed = coords.get('speed', 0.0)
+            altitude = coords.get('altitude')
+            
+            # Se velocidade = 0 e já tem coordenadas salvas, não grava (veículo parado)
+            if speed == 0 and self.last_saved_coords is not None:
+                return
+            
+            # Verifica se houve movimento significativo (tolerância de ~1 metro)
+            if self.last_saved_coords:
+                last_lat, last_lng = self.last_saved_coords
+                
+                # Calcula diferença aproximada em metros (1 grau ≈ 111km)
+                lat_diff = abs(lat - last_lat) * 111000  # em metros
+                lng_diff = abs(lng - last_lng) * 111000 * 0.9  # ajuste para latitude
+                
+                # Se movimento < 1 metro, não salva
+                if lat_diff < 1 and lng_diff < 1:
+                    return
+            
+            # Salva nova posição
+            conn = sqlite3.connect(self.db_manager.db_path)
+            cursor = conn.cursor()
+            cursor.execute('''
+                INSERT INTO trajetoria (lote_id, latitude, longitude, velocidade, altitude)
+                VALUES (?, ?, ?, ?, ?)
+            ''', (self.current_lote_id, lat, lng, speed, altitude))
+            conn.commit()
+            conn.close()
+            
+            # Atualiza última coordenada salva
+            self.last_saved_coords = (lat, lng)
+            
+        except Exception as e:
+            print(f"[Detector] Erro ao salvar trajetória: {e}")
     
     def start(self):
         """Inicia thread de detecção"""

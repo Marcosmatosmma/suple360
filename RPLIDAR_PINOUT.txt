@@ -1,0 +1,133 @@
+
+╔══════════════════════════════════════════════════════════════════════╗
+║          CONEXÃO RPLIDAR A1 M8 → RASPBERRY PI 5 GPIO                ║
+║                    (Sistema Suple360 v2)                            ║
+╚══════════════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────────────┐
+│ RPLIDAR A1 M8 - DOIS CONECTORES SEPARADOS                          │
+└─────────────────────────────────────────────────────────────────────┘
+
+╔═══════════════════════════════════════════════════════════════════╗
+║ CONECTOR 1: ALIMENTAÇÃO E MOTOR (3 fios)                         ║
+╚═══════════════════════════════════════════════════════════════════╝
+
+    RPLidar (Conector 1)                 Raspberry Pi 5
+    ┌──────────────────┐              ┌─────────────────────┐
+    │                  │              │                     │
+    │  🔴 Vermelho 5V  ├─────────────→│ Pino 2  (5V)       │
+    │                  │              │                     │
+    │  🔵 Azul GND     ├─────────────→│ Pino 6  (GND)      │
+    │                  │              │                     │
+    │  🟡 Amarelo MOT  ├── [NC] ──────→ [não conectar]     │
+    │     MOTOCTL      │              │                     │
+    └──────────────────┘              └─────────────────────┘
+
+
+╔═══════════════════════════════════════════════════════════════════╗
+║ CONECTOR 2: COMUNICAÇÃO UART (4 fios)                            ║
+╚═══════════════════════════════════════════════════════════════════╝
+
+    RPLidar (Conector 2)                 Raspberry Pi 5
+    ┌──────────────────┐              ┌─────────────────────┐
+    │                  │              │                     │
+    │  ⚪ Branco RX    ├─────────────→│ Pino 32 (GPIO 12)  │
+    │    (entrada)     │              │         UART5 TX    │
+    │                  │              │         (saída)     │
+    │  🟠 Laranja TX   ├─────────────→│ Pino 33 (GPIO 13)  │
+    │    (saída)       │              │         UART5 RX    │
+    │                  │              │         (entrada)   │
+    │  ⚫ Preto GND    ├─────────────→│ Pino 34 (GND)      │
+    │                  │              │                     │
+    │  🟢 Verde VCC    ├── [NC] ──────→ [não conectar]     │
+    │                  │              │                     │
+    └──────────────────┘              └─────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────┐
+│ Raspberry Pi 5 - GPIO Header (40 pinos)                            │
+│ Vista de cima - USB para baixo                                     │
+└─────────────────────────────────────────────────────────────────────┘
+
+      ┌───────────────────────────────────┐
+      │  ╔═══════════════════════════╗    │
+      │  ║  Raspberry Pi 5           ║    │
+      │  ║                           ║    │
+      │  ╚═══════════════════════════╝    │
+      │                                   │
+      │   3V3  [○ 1] [ 2 ○] 5V ←── Vermelho (RPLidar 5V)
+      │  SDA  [○ 3] [ 4 ○] 5V
+      │  SCL  [○ 5] [ 6 ○] GND
+      │   4   [○ 7] [ 8 ○] TX (UART0) ← GPS NEO-6M
+      │  GND  [○ 9] [10 ○] RX (UART0) ← GPS NEO-6M
+      │   17  [○11] [12 ○] 18
+      │   27  [○13] [14 ○] GND
+      │   22  [○15] [16 ○] 23
+      │  3V3  [○17] [18 ○] 24
+      │   10  [○19] [20 ○] GND
+      │    9  [○21] [22 ○] 25
+      │   11  [○23] [24 ○] 8
+      │  GND  [○25] [26 ○] 7
+      │    0  [○27] [28 ○] 1
+      │    5  [○29] [30 ○] GND
+      │    6  [○31] [32 ○] 12 (UART5 TX) ← Branco (RPLidar RX)
+      │   13  [○33] [34 ○] GND ←────────── Preto (RPLidar GND)
+      │       ↑
+      │       └─ Amarelo (RPLidar TX)
+      │   (UART5 RX)
+      │
+      │   [USB]  [USB]  [USB]  [USB]
+      │
+      └───────────────────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────┐
+│ VERIFICAÇÃO FINAL                                                   │
+└─────────────────────────────────────────────────────────────────────┘
+
+  ✓ GPS NEO-6M:     /dev/serial0  (UART0 - GPIO 14/15 - Pinos 8/10)
+  ✓ RPLidar A1 M8:  /dev/ttyAMA4  (UART5 - GPIO 12/13 - Pinos 32/33)
+
+  ⚠ IMPORTANTE: RX e TX são CRUZADOS!
+    • RX do RPLidar (branco) conecta no TX do Pi (GPIO 12)
+    • TX do RPLidar (laranja) conecta no RX do Pi (GPIO 13)
+
+  📊 RESUMO DAS CONEXÕES:
+    
+    CONECTOR 1 (3 fios):
+      🔴 Vermelho  → Pino 2  (5V)
+      🔵 Azul      → Pino 6  (GND)
+      🟡 Amarelo   → [NÃO CONECTAR]
+    
+    CONECTOR 2 (4 fios):
+      ⚪ Branco    → Pino 32 (GPIO 12)
+      🟠 Laranja   → Pino 33 (GPIO 13)
+      ⚫ Preto     → Pino 34 (GND)
+      🟢 Verde     → [NÃO CONECTAR]
+    
+    TOTAL: 5 fios conectados, 2 fios sem conexão
+
+
+┌─────────────────────────────────────────────────────────────────────┐
+│ PRÓXIMOS PASSOS                                                     │
+└─────────────────────────────────────────────────────────────────────┘
+
+  1. Conectar os 5 fios conforme diagrama acima:
+     
+     CONECTOR 1: Vermelho (Pino 2), Azul (Pino 6)
+     CONECTOR 2: Branco (Pino 32), Laranja (Pino 33), Preto (Pino 34)
+     
+  2. Deixar SEM conexão: Amarelo (Conector 1) e Verde (Conector 2)
+  
+  3. Remover o cabo USB do RPLidar (não é mais necessário!)
+  
+  4. Reiniciar o sistema: sudo reboot
+  
+  5. Fazer logout/login após reiniciar
+  
+  6. Testar: ls -la /dev/ttyAMA4
+  
+  7. Iniciar sistema: python3 src/main.py
+
+  📖 Documentação completa: RPLIDAR_GPIO_SETUP.md
+

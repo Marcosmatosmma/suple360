@@ -63,6 +63,34 @@
             border: 3px solid #667eea;
             border-radius: 8px;
             box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            cursor: zoom-in;
+            transition: transform 0.3s;
+            transform-origin: center;
+        }
+        
+        #mapImage.zoomed {
+            cursor: zoom-out;
+        }
+        
+        .zoom-controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin: 15px 0;
+        }
+        
+        .zoom-controls button {
+            padding: 8px 16px;
+            font-size: 1.2em;
+            min-width: 50px;
+        }
+        
+        .zoom-level {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-weight: bold;
+            color: #667eea;
         }
         
         .statistics {
@@ -209,8 +237,18 @@
                 </div>
             </div>
             
+            <div class="zoom-controls">
+                <button onclick="zoomOut()">➖</button>
+                <div class="zoom-level">
+                    <span>Zoom:</span>
+                    <span id="zoomLevel">100%</span>
+                </div>
+                <button onclick="zoomIn()">➕</button>
+                <button onclick="resetZoom()">🔄 Reset</button>
+            </div>
+            
             <div class="map-container">
-                <img id="mapImage" src="" alt="Mapa carregando...">
+                <img id="mapImage" src="" alt="Mapa carregando..." onclick="toggleZoom()">
             </div>
             
             <div class="statistics" id="statistics">
@@ -241,6 +279,10 @@
     
     <script>
         let updateInterval;
+        let currentZoom = 1.0;
+        const zoomStep = 0.25;
+        const minZoom = 0.5;
+        const maxZoom = 4.0;
         
         // Atualiza mapa ao carregar página
         window.addEventListener('load', () => {
@@ -315,6 +357,51 @@
         
         function hideError() {
             document.getElementById('error').style.display = 'none';
+        }
+        
+        function zoomIn() {
+            if (currentZoom < maxZoom) {
+                currentZoom += zoomStep;
+                applyZoom();
+            }
+        }
+        
+        function zoomOut() {
+            if (currentZoom > minZoom) {
+                currentZoom -= zoomStep;
+                applyZoom();
+            }
+        }
+        
+        function resetZoom() {
+            currentZoom = 1.0;
+            applyZoom();
+        }
+        
+        function toggleZoom() {
+            const img = document.getElementById('mapImage');
+            if (img.classList.contains('zoomed')) {
+                resetZoom();
+                img.classList.remove('zoomed');
+            } else {
+                currentZoom = 2.0;
+                applyZoom();
+                img.classList.add('zoomed');
+            }
+        }
+        
+        function applyZoom() {
+            const img = document.getElementById('mapImage');
+            const zoomLevel = document.getElementById('zoomLevel');
+            
+            img.style.transform = `scale(${currentZoom})`;
+            zoomLevel.textContent = Math.round(currentZoom * 100) + '%';
+            
+            if (currentZoom !== 1.0) {
+                img.classList.add('zoomed');
+            } else {
+                img.classList.remove('zoomed');
+            }
         }
     </script>
 </body>

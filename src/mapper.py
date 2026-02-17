@@ -194,16 +194,16 @@ class MapBuilder:
     def _draw_vehicle(self, canvas):
         """Desenha o veículo no centro do mapa."""
         center = self.converter.center_px
-        vehicle_radius_px = int(self.vehicle_radius_m * self.converter.scale)
         
-        # Círculo do veículo
-        cv2.circle(canvas, (center, center), vehicle_radius_px, (255, 0, 0), -1)
+        # Apenas ponto central pequeno
+        cv2.circle(canvas, (center, center), 4, (0, 0, 255), -1)
+        cv2.circle(canvas, (center, center), 4, (255, 255, 255), 1)
         
         # Seta indicando frente
-        arrow_length = int(vehicle_radius_px * 1.5)
+        arrow_length = 30
         cv2.arrowedLine(canvas, (center, center),
                        (center, center - arrow_length),
-                       (255, 255, 255), 3, tipLength=0.3)
+                       (0, 0, 255), 2, tipLength=0.4)
     
     def _draw_legend(self, canvas):
         """Desenha legenda do mapa."""
